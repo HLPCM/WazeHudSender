@@ -16,6 +16,7 @@ object HudData {
     @Volatile var targetIp: String = "192.168.43.255"
     @Volatile var targetPort: Int = 4210
     @Volatile var isRunning: Boolean = false
+    @Volatile var debugDump: String = ""
 
     private fun clean(s: String, maxLen: Int): String {
         val c = s.replace("\"", "'")

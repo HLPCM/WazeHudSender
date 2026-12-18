@@ -87,7 +87,6 @@ class HudForegroundService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         val kmh = (location.speed * 3.6f).roundToInt()
-        // Chống trôi GPS khi xe dừng hẳn
         HudData.spd = if (kmh < 2) 0 else kmh
     }
 
@@ -123,7 +122,7 @@ class HudForegroundService : Service(), LocationListener {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Waze HUD đang chạy nền")
-            .setContentText("Đang gửi tốc độ, ETA & dẫn đường tới ${HudData.targetIp}:${HudData.targetPort}")
+            .setContentText("UDP -> ${HudData.targetIp}:${HudData.targetPort}")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pi)
             .setOngoing(true)

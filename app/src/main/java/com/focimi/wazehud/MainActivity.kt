@@ -1,6 +1,8 @@
 package com.focimi.wazehud
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,8 +13,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -86,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             saveTarget()
             Thread {
                 try {
-                    val sample = "{\"spd\":68,\"lim\":60,\"dir\":\"R\",\"dist\":\"250m\",\"road\":\"Đường Vành Đai 3\",\"alert\":\"Camera phạt nguội\"}"
+                    val sample = "{\"spd\":68,\"lim\":60,\"dir\":\"R\",\"dist\":\"250m\",\"road\":\"Đường Vành Đai 3\",\"alert\":\"Camera phạt nguội\",\"eta\":\"18:35\",\"rem\":\"44 phút\"}"
                     val data = sample.toByteArray(Charsets.UTF_8)
                     val sock = DatagramSocket().apply { broadcast = true }
                     sock.send(DatagramPacket(data, data.size, InetAddress.getByName(HudData.targetIp), HudData.targetPort))
@@ -109,6 +113,29 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnPermAcc).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+
+        // Tự động thêm nút "CHÉP LOG WAZE" vào cuối giao diện (không cần sửa XML)
+        val btnCopyLog = Button(this).apply {
+            text = "CHÉP LOG WAZE (LẤY MÃ PHÂN LÀN / QUAY ĐẦU)"
+            setBackgroundColor(Color.parseColor("#0284C7"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 20
+            }
+            setOnClickListener { copyWazeLog() }
+        }
+        (tvJson.parent as? ViewGroup)?.addView(btnCopyLog)
+        tvJson.setOnClickListener { copyWazeLog() }
+    }
+
+    private fun copyWazeLog() {
+        val log = HudData.debugDump.ifEmpty { "Chưa có log, hãy mở Waze dẫn đường trước!" }
+        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cb.setPrimaryClip(ClipData.newPlainText("WazeLog", log))
+        Toast.makeText(this, "Đã chép Log Waze (${log.length} ký tự)", Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {

@@ -91,6 +91,14 @@ class WazeAccessibilityService : AccessibilityService() {
         var foundRem: String? = null
 
         val topLimit = (screenH * 0.34f).toInt()
+        val sb = StringBuilder()
+        for (it in items) {
+            if (it.top <= (screenH * 0.45f).toInt()) {
+                sb.append("[y=${it.top},x=${it.left}] id=${it.id} | txt=${it.text} | desc=${it.desc}\n")
+            }
+        }
+        if (sb.isNotEmpty()) HudData.debugDump = sb.toString()
+        
         val bottomLimit = (screenH * 0.76f).toInt()
         val rightEdgeLimit = (screenW * 0.72f).toInt()
 

@@ -19,7 +19,8 @@ object HudData {
     @Volatile var debugDump: String = ""
 
     private fun clean(s: String, maxLen: Int): String {
-        val c = s.replace("\"", "'")
+        val c = s.replace("\u00A0", " ")
+            .replace("\"", "'")
             .replace("\n", " ")
             .replace("\r", " ")
             .replace("\\", "")

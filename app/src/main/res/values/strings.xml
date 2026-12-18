@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Waze HUD Sender</string>
+    <string name="acc_desc">Đọc tốc độ giới hạn, hướng rẽ và cảnh báo từ Waze để gửi sang màn hình ESP32-S3 HUD qua UDP.</string>
+</resources>

@@ -10,6 +10,7 @@ class WazeAccessibilityService : AccessibilityService() {
     private data class NodeItem(
         val id: String,
         val text: String,
+        val desc: String,
         val top: Int,
         val left: Int
     )
@@ -22,7 +23,8 @@ class WazeAccessibilityService : AccessibilityService() {
     private val junkPhrases   = listOf(
         "có lỗi xảy ra", "đang tải", "thử lại", "không có kết nối",
         "tìm kiếm", "báo cáo", "tùy chọn", "cài đặt", "đóng", "hủy",
-        "bắt đầu", "kết thúc", "trở lại", "loading", "error", "retry"
+        "bắt đầu", "kết thúc", "trở lại", "loading", "error", "retry",
+        "button", "pack", "share", "drive", "audio", "sound", "music", "spotify"
     )
 
     private var lastScanMs = 0L
@@ -36,7 +38,7 @@ class WazeAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             val notifTexts = event.text.mapNotNull { it?.toString()?.trim() }.filter { it.isNotEmpty() }
             if (notifTexts.isNotEmpty()) {
-                parseItems(notifTexts.map { NodeItem("notif", it, 0, 0) }, 1080, 2400, now)
+                parseItems(notifTexts.map { NodeItem("notif", it, it, 0, 0) }, 1080, 2400, now)
             }
             return
         }
@@ -55,6 +57,30 @@ class WazeAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isInternalKey(s: String): Boolean {
+        // Chặn các chuỗi mã nút nội bộ kiểu BUTTON_PACK_SHARE_DRIVE
+        if (s.contains("_")) return true
+        val upperCount = s.count { it.isUpperCase() }
+        val letterCount = s.count { it.isLetter() }
+        if (letterCount >= 6 && upperCount == letterCount && !s.contains(" ")) return true
+        return false
+    }
+
+    private fun detectDirection(combined: String): String? {
+        return when {
+            combined.contains("quay đầu") || combined.contains("u-turn") || combined.contains("u_turn") || combined.contains("uturn") -> "U"
+            combined.contains("vòng xuyến") || combined.contains("bùng binh") || combined.contains("roundabout") || combined.contains("rotary") -> "O"
+            combined.contains("rẽ trái") || combined.contains("sang trái") || combined.contains("chếch trái") ||
+                combined.contains("turn left") || combined.contains("turn_left") || combined.contains("keep left") ||
+                combined.contains("keep_left") || combined.contains("exit_left") || combined.contains("sharp_left") -> "L"
+            combined.contains("rẽ phải") || combined.contains("sang phải") || combined.contains("chếch phải") ||
+                combined.contains("turn right") || combined.contains("turn_right") || combined.contains("keep right") ||
+                combined.contains("keep_right") || combined.contains("exit_right") || combined.contains("sharp_right") -> "R"
+            combined.contains("đi thẳng") || combined.contains("continue straight") || combined.contains("continue_straight") -> "S"
+            else -> null
+        }
+    }
+
     private fun parseItems(items: List<NodeItem>, screenW: Int, screenH: Int, now: Long) {
         var foundLim: Int? = null
         var foundDist: String? = null
@@ -64,19 +90,28 @@ class WazeAccessibilityService : AccessibilityService() {
         var foundEta: String? = null
         var foundRem: String? = null
 
-        val topLimit = (screenH * 0.42f).toInt()
-        val bottomLimit = (screenH * 0.78f).toInt()
+        val topLimit = (screenH * 0.34f).toInt()
+        val bottomLimit = (screenH * 0.76f).toInt()
+        val rightEdgeLimit = (screenW * 0.72f).toInt()
 
         for (item in items) {
             val txt = item.text.trim()
+            val desc = item.desc.trim()
+            val lowId = item.id.lowercase()
+            val combined = "${txt.lowercase()} ${desc.lowercase()}$lowId"
+
+            // 1. Quét hướng rẽ trên cả text, contentDescription và viewId (kể cả icon không có text)
+            if (foundDir == null && item.top <= topLimit) {
+                foundDir = detectDirection(combined)
+            }
+
             if (txt.isEmpty()) continue
             val low = txt.lowercase()
-            val lowId = item.id.lowercase()
 
-            // Bỏ qua các câu thông báo rác
-            if (junkPhrases.any { low.contains(it) }) continue
+            // Bỏ qua mã nội bộ (BUTTON_PACK_SHARE_DRIVE...) và cụm từ rác
+            if (isInternalKey(txt) || junkPhrases.any { low.contains(it) }) continue
 
-            // 1. Mốc thời gian ETA (vd: 17:53) & thời gian còn lại (vd: 43 phút)
+            // 2. Mốc thời gian ETA (18:35) & thời gian còn lại (44 phút) ở đáy màn hình
             if (foundEta == null && etaRegex.matches(txt) && item.top >= bottomLimit) {
                 foundEta = txt
             }
@@ -86,12 +121,12 @@ class WazeAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 2. Khoảng cách tới điểm rẽ (ưu tiên vùng banner trên cùng)
-            if (foundDist == null && item.top <= topLimit && turnDistRegex.matches(txt)) {
+            // 3. Khoảng cách tới điểm rẽ (banner trên cùng, bỏ qua cột nút bên phải)
+            if (foundDist == null && item.top <= topLimit && item.left < rightEdgeLimit && turnDistRegex.matches(txt)) {
                 foundDist = txt.replace(" ", "")
             }
 
-            // 3. Biển giới hạn tốc độ
+            // 4. Biển giới hạn tốc độ
             if (foundLim == null) {
                 val num = txt.toIntOrNull()
                 if (num != null && num in validLimits) {
@@ -101,22 +136,10 @@ class WazeAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 4. Hướng rẽ (từ text hoặc contentDescription)
-            if (foundDir == null) {
-                foundDir = when {
-                    low.contains("quay đầu") || low.contains("u-turn") || low.contains("uturn") -> "U"
-                    low.contains("vòng xuyến") || low.contains("bùng binh") || low.contains("roundabout") -> "O"
-                    low.contains("rẽ trái") || low.contains("sang trái") || low.contains("chếch trái") || low.contains("turn left") || low.contains("keep left") -> "L"
-                    low.contains("rẽ phải") || low.contains("sang phải") || low.contains("chếch phải") || low.contains("turn right") || low.contains("keep right") -> "R"
-                    low.contains("đi thẳng") || low.contains("continue straight") -> "S"
-                    else -> null
-                }
-            }
-
-            // 5. Cảnh báo
+            // 5. Cảnh báo (Camera đèn đỏ, phạt nguội, cảnh sát...)
             if (foundAlert == null) {
                 foundAlert = when {
-                    low.contains("camera") || low.contains("phạt nguội") -> "Camera phạt nguội"
+                    low.contains("camera") || low.contains("phạt nguội") -> txt.take(36)
                     low.contains("cảnh sát") || low.contains("police") -> "Cảnh sát phía trước"
                     low.contains("tai nạn") || low.contains("accident") -> "Tai nạn phía trước"
                     low.contains("kẹt xe") || low.contains("tắc đường") || low.contains("traffic jam") -> "Kẹt xe phía trước"
@@ -125,30 +148,30 @@ class WazeAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // 6. Tên đường ở banner dẫn đường
-            if (foundRoad == null && item.top <= topLimit && txt.length in 3..55 && !anyDistRegex.matches(txt)) {
+            // 6. Tên đường ở banner dẫn đường trên cùng (loại hẳn các nút nổi bên mép phải)
+            if (foundRoad == null && item.top <= topLimit && item.left < rightEdgeLimit &&
+                txt.length in 3..55 && !anyDistRegex.matches(txt)
+            ) {
                 val isMeta = low.contains("km/h") || low.contains("phút") || low.contains("min") ||
                     low.contains(":") || txt.toIntOrNull() != null || low == "waze"
-                val idMatch = lowId.contains("instruction") || lowId.contains("street") ||
-                    lowId.contains("nav") || lowId.contains("banner") || lowId.contains("title") || lowId == "notif"
-                if (!isMeta && (idMatch || item.top <= (screenH * 0.28f).toInt())) {
+                if (!isMeta) {
                     foundRoad = txt
                 }
             }
         }
 
-        // Fallback khoảng cách nếu không có mốc mét (vd: còn 1.5 km ở banner trên)
+        // Fallback khoảng cách (vd: 1.5km trên banner)
         if (foundDist == null) {
             for (item in items) {
                 val txt = item.text.trim()
-                if (item.top <= topLimit && anyDistRegex.matches(txt)) {
+                if (item.top <= topLimit && item.left < rightEdgeLimit && anyDistRegex.matches(txt)) {
                     foundDist = txt.replace(" ", "")
                     break
                 }
             }
         }
 
-        // Fallback biển tốc độ nếu Waze đổi viewId
+        // Fallback biển tốc độ
         if (foundLim == null) {
             for (item in items) {
                 val num = item.text.trim().toIntOrNull() ?: continue
@@ -185,10 +208,11 @@ class WazeAccessibilityService : AccessibilityService() {
         val rect = Rect()
         node.getBoundsInScreen(rect)
         val id = node.viewIdResourceName ?: ""
-        val txt = node.text?.toString()
-        val desc = node.contentDescription?.toString()
-        if (!txt.isNullOrBlank()) out.add(NodeItem(id, txt, rect.top, rect.left))
-        if (!desc.isNullOrBlank() && desc != txt) out.add(NodeItem(id, desc, rect.top, rect.left))
+        val txt = node.text?.toString() ?: ""
+        val desc = node.contentDescription?.toString() ?: ""
+        if (txt.isNotBlank() || desc.isNotBlank() || id.isNotBlank()) {
+            out.add(NodeItem(id, txt, desc, rect.top, rect.left))
+        }
 
         val count = node.childCount
         for (i in 0 until count) {

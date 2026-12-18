@@ -123,7 +123,7 @@ class HudForegroundService : Service(), LocationListener {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Waze HUD đang chạy nền")
-            .setContentText("Đang gửi tốc độ & dẫn đường tới ${HudData.targetIp}:${HudData.targetPort}")
+            .setContentText("Đang gửi tốc độ, ETA & dẫn đường tới ${HudData.targetIp}:${HudData.targetPort}")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pi)
             .setOngoing(true)
